@@ -1,0 +1,34 @@
+services:
+    chartdb-server:
+        build:
+            context: ./server
+        ports:
+            - '3001:3001'
+        environment:
+            - PORT=3001
+            - DB_PATH=/data/chartdb.sqlite
+            - CORS_ORIGIN=*
+            # Optional: set API_KEY to require Bearer auth
+            # - API_KEY=change-me
+        volumes:
+            - chartdb-data:/data
+        restart: unless-stopped
+
+    chartdb:
+        build:
+            context: .
+        ports:
+            - '8080:80'
+        environment:
+            - STORAGE_API_URL=http://localhost:3001
+            # Match API_KEY above if enabled
+            # - STORAGE_API_KEY=change-me
+            - HIDE_CHARTDB_CLOUD=true
+            - DISABLE_ANALYTICS=true
+        depends_on:
+            chartdb-server:
+                condition: service_healthy
+        restart: unless-stopped
+
+volumes:
+    chartdb-data:

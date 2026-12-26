@@ -12,8 +12,10 @@ import type { Area } from '@/lib/domain/area';
 import type { DBCustomType } from '@/lib/domain/db-custom-type';
 import type { DiagramFilter } from '@/lib/domain/diagram-filter/diagram-filter';
 import type { Note } from '@/lib/domain/note';
+import { STORAGE_API_KEY, STORAGE_API_URL } from '@/lib/env';
+import { RemoteStorageProvider } from './remote-storage-provider';
 
-export const StorageProvider: React.FC<React.PropsWithChildren> = ({
+const DexieStorageProvider: React.FC<React.PropsWithChildren> = ({
     children,
 }) => {
     const db = useMemo(() => {
@@ -930,4 +932,21 @@ export const StorageProvider: React.FC<React.PropsWithChildren> = ({
             {children}
         </storageContext.Provider>
     );
+};
+
+export const StorageProvider: React.FC<React.PropsWithChildren> = ({
+    children,
+}) => {
+    if (STORAGE_API_URL) {
+        return (
+            <RemoteStorageProvider
+                apiUrl={STORAGE_API_URL}
+                apiKey={STORAGE_API_KEY || undefined}
+            >
+                {children}
+            </RemoteStorageProvider>
+        );
+    }
+
+    return <DexieStorageProvider>{children}</DexieStorageProvider>;
 };

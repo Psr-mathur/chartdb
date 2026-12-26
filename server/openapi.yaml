@@ -1,0 +1,437 @@
+openapi: 3.1.0
+info:
+  title: ChartDB Companion Server API
+  version: 1.0.0
+  description: |
+    Zero-dependency SQLite-backed REST API for persisting ChartDB diagrams,
+    child entities, filters, and workspace config.
+servers:
+  - url: http://localhost:3001/api/v1
+    description: Local companion server
+security:
+  - bearerAuth: []
+  - {}
+tags:
+  - name: Health
+  - name: Config
+  - name: Diagrams
+  - name: Filters
+  - name: Collections
+paths:
+  /health:
+    get:
+      tags: [Health]
+      summary: Health check (always public)
+      security: []
+      responses:
+        '200':
+          description: Server is healthy
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status: { type: string, const: ok }
+                  storage: { type: string, const: sqlite }
+                  diagrams: { type: integer }
+  /config:
+    get:
+      tags: [Config]
+      summary: Get singleton workspace config
+      responses:
+        '200':
+          description: Current config
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Config'
+        '401': { $ref: '#/components/responses/Unauthorized' }
+    patch:
+      tags: [Config]
+      summary: Partially update workspace config
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                defaultDiagramId: { type: string }
+                exportActions:
+                  type: array
+                  items: { type: string, format: date-time }
+      responses:
+        '200':
+          description: Updated config
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Config'
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /diagrams:
+    get:
+      tags: [Diagrams]
+      summary: List diagrams
+      parameters:
+        - $ref: '#/components/parameters/IncludeTables'
+        - $ref: '#/components/parameters/IncludeRelationships'
+        - $ref: '#/components/parameters/IncludeDependencies'
+        - $ref: '#/components/parameters/IncludeAreas'
+        - $ref: '#/components/parameters/IncludeCustomTypes'
+        - $ref: '#/components/parameters/IncludeNotes'
+      responses:
+        '200':
+          description: List of diagrams
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Diagram'
+        '401': { $ref: '#/components/responses/Unauthorized' }
+    post:
+      tags: [Diagrams]
+      summary: Create a diagram (and optional nested collections atomically)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Diagram'
+      responses:
+        '201':
+          description: Diagram created (metadata returned)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DiagramMeta'
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /diagrams/{diagramId}:
+    parameters:
+      - $ref: '#/components/parameters/DiagramId'
+    get:
+      tags: [Diagrams]
+      summary: Get a diagram by ID
+      parameters:
+        - $ref: '#/components/parameters/IncludeTables'
+        - $ref: '#/components/parameters/IncludeRelationships'
+        - $ref: '#/components/parameters/IncludeDependencies'
+        - $ref: '#/components/parameters/IncludeAreas'
+        - $ref: '#/components/parameters/IncludeCustomTypes'
+        - $ref: '#/components/parameters/IncludeNotes'
+      responses:
+        '200':
+          description: Diagram found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Diagram'
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    patch:
+      tags: [Diagrams]
+      summary: Update diagram metadata (supports cascading ID rename)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        '200':
+          description: Updated diagram metadata
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DiagramMeta'
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+    delete:
+      tags: [Diagrams]
+      summary: Delete a diagram and all child records
+      responses:
+        '204': { description: Deleted (idempotent) }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /diagrams/{diagramId}/filter:
+    parameters:
+      - $ref: '#/components/parameters/DiagramId'
+    get:
+      tags: [Filters]
+      summary: Get diagram filter
+      responses:
+        '200':
+          description: Diagram filter
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DiagramFilter'
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    put:
+      tags: [Filters]
+      summary: Create or replace diagram filter
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DiagramFilter'
+      responses:
+        '200':
+          description: Saved filter
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DiagramFilter'
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    delete:
+      tags: [Filters]
+      summary: Delete diagram filter
+      responses:
+        '204': { description: Deleted }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /diagrams/{diagramId}/{collection}:
+    parameters:
+      - $ref: '#/components/parameters/DiagramId'
+      - $ref: '#/components/parameters/Collection'
+    get:
+      tags: [Collections]
+      summary: List items in a diagram collection
+      responses:
+        '200':
+          description: Array of collection items
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/GenericItem' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+    post:
+      tags: [Collections]
+      summary: Create an item in a diagram collection
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/GenericItem'
+      responses:
+        '201':
+          description: Created item
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericItem'
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+    delete:
+      tags: [Collections]
+      summary: Delete all items in a diagram collection
+      responses:
+        '204': { description: Deleted }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /diagrams/{diagramId}/{collection}/{id}:
+    parameters:
+      - $ref: '#/components/parameters/DiagramId'
+      - $ref: '#/components/parameters/Collection'
+      - $ref: '#/components/parameters/ItemId'
+    get:
+      tags: [Collections]
+      summary: Get a single item scoped to a diagram
+      responses:
+        '200':
+          description: Item found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericItem'
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    put:
+      tags: [Collections]
+      summary: Upsert (create or replace) an item
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/GenericItem'
+      responses:
+        '200':
+          description: Saved item
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericItem'
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    delete:
+      tags: [Collections]
+      summary: Delete a single item scoped to a diagram
+      responses:
+        '204': { description: Deleted }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /{collection}/{id}:
+    parameters:
+      - $ref: '#/components/parameters/Collection'
+      - $ref: '#/components/parameters/ItemId'
+    patch:
+      tags: [Collections]
+      summary: Partially update an item by ID
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        '200':
+          description: Updated item
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenericItem'
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+  parameters:
+    DiagramId:
+      name: diagramId
+      in: path
+      required: true
+      schema: { type: string }
+    ItemId:
+      name: id
+      in: path
+      required: true
+      schema: { type: string }
+    Collection:
+      name: collection
+      in: path
+      required: true
+      schema:
+        type: string
+        enum: [tables, relationships, dependencies, areas, custom-types, notes]
+    IncludeTables:
+      name: includeTables
+      in: query
+      schema: { type: boolean }
+    IncludeRelationships:
+      name: includeRelationships
+      in: query
+      schema: { type: boolean }
+    IncludeDependencies:
+      name: includeDependencies
+      in: query
+      schema: { type: boolean }
+    IncludeAreas:
+      name: includeAreas
+      in: query
+      schema: { type: boolean }
+    IncludeCustomTypes:
+      name: includeCustomTypes
+      in: query
+      schema: { type: boolean }
+    IncludeNotes:
+      name: includeNotes
+      in: query
+      schema: { type: boolean }
+  responses:
+    BadRequest:
+      description: Invalid request
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    Unauthorized:
+      description: Missing or invalid bearer token
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    NotFound:
+      description: Resource not found
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    Conflict:
+      description: Duplicate resource ID
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+  schemas:
+    Error:
+      type: object
+      required: [error]
+      properties:
+        error: { type: string }
+    Config:
+      type: object
+      required: [id, defaultDiagramId]
+      properties:
+        id: { type: integer, const: 1 }
+        defaultDiagramId: { type: string }
+        exportActions:
+          type: array
+          items: { type: string, format: date-time }
+    DiagramMeta:
+      type: object
+      required: [id]
+      properties:
+        id: { type: string }
+        name: { type: string }
+        databaseType:
+          type: string
+          enum:
+            - generic
+            - postgresql
+            - mysql
+            - sql_server
+            - mariadb
+            - sqlite
+            - clickhouse
+            - cockroachdb
+            - oracle
+        databaseEdition: { type: string }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+    Diagram:
+      allOf:
+        - $ref: '#/components/schemas/DiagramMeta'
+        - type: object
+          properties:
+            tables: { type: array, items: { $ref: '#/components/schemas/GenericItem' } }
+            relationships: { type: array, items: { $ref: '#/components/schemas/GenericItem' } }
+            dependencies: { type: array, items: { $ref: '#/components/schemas/GenericItem' } }
+            areas: { type: array, items: { $ref: '#/components/schemas/GenericItem' } }
+            customTypes: { type: array, items: { $ref: '#/components/schemas/GenericItem' } }
+            notes: { type: array, items: { $ref: '#/components/schemas/GenericItem' } }
+    DiagramFilter:
+      type: object
+      properties:
+        diagramId: { type: string }
+        schemaIds: { type: array, items: { type: string } }
+        tableIds: { type: array, items: { type: string } }
+    GenericItem:
+      type: object
+      required: [id]
+      properties:
+        id: { type: string }
+        diagramId: { type: string }
+      additionalProperties: true

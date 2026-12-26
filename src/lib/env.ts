@@ -12,3 +12,13 @@ export const HIDE_CHARTDB_CLOUD: boolean =
 export const DISABLE_ANALYTICS: boolean =
     (window?.env?.DISABLE_ANALYTICS ??
         import.meta.env.VITE_DISABLE_ANALYTICS) === 'true';
+export const STORAGE_API_URL: string = (
+    window?.env?.STORAGE_API_URL ??
+    import.meta.env.VITE_STORAGE_API_URL ??
+    ''
+).trim();
+export const STORAGE_API_KEY: string = (
+    window?.env?.STORAGE_API_KEY ??
+    import.meta.env.VITE_STORAGE_API_KEY ??
+    ''
+).trim();
